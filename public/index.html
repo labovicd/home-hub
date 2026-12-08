@@ -4,13 +4,10 @@
     <meta charset="utf-8" />
     <title>Home Hub</title>
     <meta
-      name="claude:search"
-      content="A shared household to-do board with three sections: Bathroom (WC), Groceries and Activities. Household members add items, tick them off and set due-date reminders. Looks like a shared family checklist or chore tracker."
-    />
-    <meta
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
     <style>
       :root {
         --bg: #f4f1ea;
@@ -19,7 +16,7 @@
         --mute: #7b766b;
         --line: #e6e1d6;
         --acc: #2f7d6d;
-        --acc2: #3a967b;
+        --acc2: #e9f3f0;
         --warn: #c4472f;
         --warnbg: #fbeae6;
         --soft: #f0ece2;
@@ -28,7 +25,7 @@
         padding-bottom: env(safe-area-inset-bottom, 0px);
       }
       @media (prefers-color-scheme: dark) {
-        :root:not([data-theme="light"]) {
+        :root {
           --bg: #171815;
           --card: #222320;
           --ink: #efece4;
@@ -41,23 +38,8 @@
           --soft: #2a2b27;
         }
       }
-      :root[data-theme="dark"] {
-        --bg: #171815;
-        --card: #222320;
-        --ink: #efece4;
-        --mute: #9a968a;
-        --line: #32332e;
-        --acc: #5fc2ae;
-        --acc2: #1f2f2b;
-        --warn: #ff8a73;
-        --warnbg: #3a2420;
-        --soft: #2a2b27;
-      }
       * {
         box-sizing: border-box;
-      }
-      html {
-        scroll-padding-top: env(safe-area-inset-top, 0px);
       }
       body {
         margin: 0;
@@ -128,7 +110,8 @@
         padding: 0 5px;
         line-height: 18px;
       }
-      .add {
+      .add,
+      .login {
         background: var(--card);
         border: 1px solid var(--line);
         border-radius: 18px;
@@ -139,8 +122,7 @@
         display: flex;
         gap: 8px;
       }
-      input[type="text"],
-      input[type="date"] {
+      input {
         flex: 1;
         min-width: 0;
         font: inherit;
@@ -149,6 +131,11 @@
         border: 1px solid var(--line);
         border-radius: 12px;
         padding: 10px 12px;
+      }
+      .login input {
+        display: block;
+        width: 100%;
+        margin-bottom: 8px;
       }
       .btn {
         border: 0;
@@ -159,6 +146,15 @@
         border-radius: 12px;
         padding: 10px 16px;
         cursor: pointer;
+      }
+      .login .btn {
+        width: 100%;
+      }
+      .err {
+        color: var(--warn);
+        font-size: 13px;
+        min-height: 18px;
+        margin-top: 6px;
       }
       .chips {
         display: flex;
@@ -198,7 +194,7 @@
         background: var(--card);
         border: 1px solid var(--line);
         border-radius: 16px;
-        padding: 12px 12px;
+        padding: 12px;
         margin-bottom: 8px;
       }
       .ck {
@@ -214,9 +210,6 @@
         color: #fff;
         font-size: 14px;
         padding: 0;
-      }
-      .ck:hover {
-        border-color: var(--acc);
       }
       .done .ck {
         background: var(--acc);
@@ -264,19 +257,11 @@
         letter-spacing: 0.08em;
         color: var(--mute);
         margin: 18px 4px 8px;
+        display: flex;
+        justify-content: space-between;
       }
-      .empty {
-        text-align: center;
-        color: var(--mute);
-        padding: 28px 0;
-      }
-      .note {
-        font-size: 12px;
-        color: var(--mute);
-        text-align: center;
-        margin-top: 20px;
-      }
-      .clr {
+      .h button,
+      .out {
         border: 0;
         background: none;
         color: var(--mute);
@@ -284,32 +269,75 @@
         font-size: 12px;
         cursor: pointer;
         text-decoration: underline;
-        float: right;
-        margin-top: -26px;
+        text-transform: none;
+        letter-spacing: 0;
+      }
+      .empty {
+        text-align: center;
+        color: var(--mute);
+        padding: 28px 0;
+      }
+      .top {
+        display: flex;
+        justify-content: space-between;
+        align-items: start;
+      }
+      .hide {
+        display: none;
       }
     </style>
   </head>
   <body>
     <div class="wrap">
-      <h1>🏠 Home Hub</h1>
-      <div class="sub" id="sub">What does our home need today?</div>
-      <div class="tabs" id="tabs"></div>
-      <div class="add">
-        <div class="row">
-          <input
-            type="text"
-            id="txt"
-            maxlength="80"
-            autocomplete="off"
-          /><button class="btn" id="addb">Add</button>
+      <div class="top">
+        <div>
+          <h1>🏠 Home Hub</h1>
+          <div class="sub">What does our home need today?</div>
         </div>
-        <div class="lbl">⏰ Remind us by <input type="date" id="due" /></div>
-        <div class="chips" id="chips"></div>
+        <button class="out hide" id="out">Log out</button>
       </div>
-      <div id="list"></div>
-      <div class="note" id="note"></div>
+
+      <div class="login hide" id="login">
+        <input
+          type="email"
+          id="em"
+          placeholder="Email"
+          autocomplete="username"
+        />
+        <input
+          type="password"
+          id="pw"
+          placeholder="Password"
+          autocomplete="current-password"
+        />
+        <button class="btn" id="inb">Log in</button>
+        <div class="err" id="err"></div>
+      </div>
+
+      <div id="app" class="hide">
+        <div class="tabs" id="tabs"></div>
+        <div class="add">
+          <div class="row">
+            <input
+              type="text"
+              id="txt"
+              maxlength="80"
+              autocomplete="off"
+            /><button class="btn" id="addb">Add</button>
+          </div>
+          <div class="lbl">⏰ Remind us by <input type="date" id="due" /></div>
+          <div class="chips" id="chips"></div>
+        </div>
+        <div id="list"></div>
+      </div>
     </div>
     <script>
+      // ====== 1. PASTE YOUR SUPABASE VALUES HERE ======
+      const SUPABASE_URL = "https://cpicbchidpgzpjvbycon.supabase.co";
+      const SUPABASE_KEY = "sb_publishable_UAh8pR_NZj8QYtxD9Jm0-A_bmNWAs1F";
+      // =================================================
+
+      const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
       const SECS = {
         groc: {
           ic: "🛒",
@@ -341,8 +369,7 @@
       };
       let cur = "groc",
         items = [],
-        db = null,
-        local = false;
+        channel = null;
       const $ = (id) => document.getElementById(id);
       const today = () => {
         const d = new Date();
@@ -357,30 +384,33 @@
       const uid = () =>
         Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
+      async function load() {
+        const { data, error } = await sb.from("items").select("*");
+        if (error) {
+          console.error(error);
+          return;
+        }
+        items = data;
+        render();
+      }
       async function save(it) {
-        if (db) {
-          try {
-            await db.collection("items").doc(it.id).set(it);
-          } catch (e) {
-            console.error(e);
-          }
-        } else {
-          const i = items.findIndex((x) => x.id === it.id);
-          if (i < 0) items.push(it);
-          else items[i] = it;
-          render();
+        const i = items.findIndex((x) => x.id === it.id);
+        if (i < 0) items.push(it);
+        else items[i] = it;
+        render();
+        const { error } = await sb.from("items").upsert(it);
+        if (error) {
+          console.error(error);
+          load();
         }
       }
       async function del(id) {
-        if (db) {
-          try {
-            await db.collection("items").doc(id).delete();
-          } catch (e) {
-            console.error(e);
-          }
-        } else {
-          items = items.filter((x) => x.id !== id);
-          render();
+        items = items.filter((x) => x.id !== id);
+        render();
+        const { error } = await sb.from("items").delete().eq("id", id);
+        if (error) {
+          console.error(error);
+          load();
         }
       }
       function add(text) {
@@ -393,6 +423,7 @@
           done: false,
           due: $("due").value || "",
           ts: Date.now(),
+          done_at: 0,
         });
         $("txt").value = "";
         $("due").value = "";
@@ -454,13 +485,12 @@
           );
         const dn = mine
           .filter((i) => i.done)
-          .sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+          .sort((a, b) => (b.done_at || 0) - (a.done_at || 0));
         const L = $("list");
         L.innerHTML = "";
-        if (!mine.length) {
+        if (!mine.length)
           L.innerHTML =
             '<div class="empty">All clear here ✨<br>Add the first thing above.</div>';
-        }
         const mk = (it) => {
           const d = document.createElement("div");
           d.className = "item" + (it.done ? " done" : "");
@@ -469,7 +499,7 @@
           c.textContent = it.done ? "✓" : "";
           c.setAttribute("aria-label", "Toggle done");
           c.onclick = () =>
-            save({ ...it, done: !it.done, doneAt: it.done ? 0 : Date.now() });
+            save({ ...it, done: !it.done, done_at: it.done ? 0 : Date.now() });
           const w = document.createElement("div");
           w.className = "tx";
           const s = document.createElement("div");
@@ -490,70 +520,79 @@
           d.append(c, w, x);
           return d;
         };
-        if (open.length) {
+        const head = (txt, btn) => {
           const h = document.createElement("div");
           h.className = "h";
-          h.textContent = "To do · " + open.length;
+          const s = document.createElement("span");
+          s.textContent = txt;
+          h.appendChild(s);
+          if (btn) {
+            const b = document.createElement("button");
+            b.textContent = btn.t;
+            b.onclick = btn.f;
+            h.appendChild(b);
+          }
           L.appendChild(h);
+        };
+        if (open.length) {
+          head("To do · " + open.length);
           open.forEach((i) => L.appendChild(mk(i)));
         }
         if (dn.length) {
-          const h = document.createElement("div");
-          h.className = "h";
-          h.textContent = "Done · " + dn.length;
-          const cl = document.createElement("button");
-          cl.className = "clr";
-          cl.textContent = "Clear done";
-          cl.onclick = () => dn.forEach((i) => del(i.id));
-          L.appendChild(h);
-          L.appendChild(cl);
+          head("Done · " + dn.length, {
+            t: "Clear done",
+            f: () => dn.forEach((i) => del(i.id)),
+          });
           dn.forEach((i) => L.appendChild(mk(i)));
         }
-        $("note").textContent = db
-          ? "Synced with everyone in the house"
-          : local
-            ? "Offline mode: changes are not saved or shared"
-            : "Connecting…";
       }
+      function showApp(on) {
+        $("app").classList.toggle("hide", !on);
+        $("login").classList.toggle("hide", on);
+        $("out").classList.toggle("hide", !on);
+      }
+      async function start() {
+        showApp(true);
+        await load();
+        if (!channel)
+          channel = sb
+            .channel("items-live")
+            .on(
+              "postgres_changes",
+              { event: "*", schema: "public", table: "items" },
+              load,
+            )
+            .subscribe();
+      }
+      async function login() {
+        $("err").textContent = "";
+        const { error } = await sb.auth.signInWithPassword({
+          email: $("em").value.trim(),
+          password: $("pw").value,
+        });
+        if (error) $("err").textContent = "Wrong email or password";
+        else start();
+      }
+      $("inb").onclick = login;
+      $("pw").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") login();
+      });
       $("addb").onclick = () => add();
       $("txt").addEventListener("keydown", (e) => {
         if (e.key === "Enter") add();
       });
-      render();
-      (async () => {
-        let timer = setTimeout(() => {
-          if (!db) {
-            local = true;
-            render();
-          }
-        }, 10000);
-        try {
-          const d = await claude.use("db");
-          if (!d) {
-            local = true;
-            render();
-            return;
-          }
-          db = d;
-          db.collection("items").onSnapshot(
-            (s) => {
-              clearTimeout(timer);
-              items = s.docs.map((x) => x.data());
-              render();
-            },
-            (e) => {
-              console.error(e);
-              db = null;
-              local = true;
-              render();
-            },
-          );
-        } catch (e) {
-          console.error(e);
-          local = true;
-          render();
+      $("out").onclick = async () => {
+        await sb.auth.signOut();
+        if (channel) {
+          sb.removeChannel(channel);
+          channel = null;
         }
-      })();
+        items = [];
+        showApp(false);
+      };
+      sb.auth
+        .getSession()
+        .then(({ data }) => (data.session ? start() : showApp(false)));
     </script>
   </body>
 </html>
